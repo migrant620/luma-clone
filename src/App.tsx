@@ -299,7 +299,19 @@ function stickyPlate(first: boolean) {
   return { top: STICKY_PLATE - plate, paddingTop: plate, marginTop: (first ? 11.3 : 10.2) - plate };
 }
 
-function HomeScreen({ onOpenDetail, onScroll, onProfile }: { onOpenDetail: (id: string) => void; onScroll?: (y: number) => void; onProfile: () => void }) {
+function useSavedScroll(initialOffset: number) {
+  const scrollRef = React.useRef<ScrollView>(null);
+  const restored = React.useRef(false);
+  const restore = React.useCallback(() => {
+    if (restored.current || !scrollRef.current) return;
+    restored.current = true;
+    scrollRef.current.scrollTo({ y: initialOffset, animated: false });
+  }, [initialOffset]);
+  return { ref: scrollRef, onContentSizeChange: restore };
+}
+
+function HomeScreen({ onOpenDetail, onScroll, onProfile, initialOffset = 0 }: { onOpenDetail: (id: string) => void; onScroll?: (y: number) => void; onProfile: () => void; initialOffset?: number }) {
+  const savedScroll = useSavedScroll(initialOffset);
   return (
     <View style={styles.screenRoot}>
       <StatusBar />
@@ -316,7 +328,7 @@ function HomeScreen({ onOpenDetail, onScroll, onProfile }: { onOpenDetail: (id: 
           <Image source={require('../assets/hosts/settings-gear.png')} style={{ width: 19, height: 20.5, resizeMode: 'contain' } as any} />
         </View>
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
+      <ScrollView {...savedScroll} style={styles.scroll} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
         scrollEventThrottle={16} onScroll={(e: any) => onScroll?.(e.nativeEvent.contentOffset.y)}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Your Events</Text>
@@ -525,7 +537,8 @@ const DISCOVER_TRACK = { popular: 0.065, browse: -0.22 };
 
 const DISCOVER_RULES = [590.6, 629.9, 639.0, 678.3];
 
-function DiscoverScreen({ onOpenDetail, onScroll, onProfile }: { onOpenDetail: (id: string) => void; onScroll?: (y: number) => void; onProfile: () => void }) {
+function DiscoverScreen({ onOpenDetail, onScroll, onProfile, initialOffset = 0 }: { onOpenDetail: (id: string) => void; onScroll?: (y: number) => void; onProfile: () => void; initialOffset?: number }) {
+  const savedScroll = useSavedScroll(initialOffset);
   const catIcons: Record<string, any> = {
     family: <CatFamily />, tech: <CatTech />, food: <CatFood />,
     books: <CatBooks />, games: <CatGames />, ai: <CatAI />, running: <CatRunning />, music: <CatMusic />,
@@ -546,7 +559,7 @@ function DiscoverScreen({ onOpenDetail, onScroll, onProfile }: { onOpenDetail: (
           <SearchIcon size={25} color={colors.ink} />
         </View>
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
+      <ScrollView {...savedScroll} style={styles.scroll} contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}
         scrollEventThrottle={16} onScroll={(e: any) => onScroll?.(e.nativeEvent.contentOffset.y)}>
         <View style={styles.discCityRow}>
           <View style={{ paddingTop: 0.55 }}>
@@ -884,7 +897,7 @@ const galleryTiles = [
 
 const GALLERY_LOAD_MS = 650;
 
-function GallerySkeleton() {
+function GallerySkeleton({ tileSize = 172.5 }: { tileSize?: number }) {
   return (
     <View {...({ 'aria-busy': true } as object)} accessibilityLabel="Loading covers">
       <View style={[styles.galleryHero, styles.skelHero]}>
@@ -893,8 +906,8 @@ function GallerySkeleton() {
       </View>
       <View style={styles.galleryGrid}>
         {[0, 1, 2, 3].map((k) => (
-          <View key={k} style={[styles.galleryTile, styles.skelTile]}>
-            <View style={styles.skelTileImg} />
+          <View key={k} style={[styles.galleryTile, styles.skelTile, { width: tileSize, height: tileSize }]}>
+            <View style={[styles.skelTileImg, { height: Math.max(0, tileSize - 47.9) }]} />
             <View style={styles.galleryTileLabelWrap}>
               <View style={[styles.skelBar, { position: 'relative', width: 70.9, height: 13 }]} />
             </View>
@@ -920,20 +933,40 @@ function pickImageFromLibrary(onPicked: (uri: string) => void) {
 function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: any) => void }) {
   const [active, setActive] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [gridWidth, setGridWidth] = React.useState(361);
+  const onBackRef = React.useRef(onBack);
+  onBackRef.current = onBack;
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onBackRef.current();
+      }
+    };
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('keydown', close);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Change cover"]')?.focus());
+    };
+  }, []);
   React.useEffect(() => {
     if (!loading) return undefined;
     const t = setTimeout(() => setLoading(false), GALLERY_LOAD_MS);
     return () => clearTimeout(t);
   }, [loading, active]);
   const cat = galleryCats[active];
-  const tiles = galleryTiles.filter((t) => t.cats.includes(cat.id));
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const tiles = galleryTiles.filter((t) => t.cats.includes(cat.id) && t.label.toLocaleLowerCase().includes(normalizedQuery));
+  const tileSize = Math.max(0, (gridWidth - 16) / 2);
   const selectCat = (i: number) => {
     if (i === active) return;
     setActive(i);
     setLoading(true);
   };
   const heroTitle = active === 0 ? 'School' : cat.label;
-  const heroCount = active === 0 ? '21 Images' : `${tiles.length} ${tiles.length === 1 ? 'Image' : 'Images'}`;
+  const heroCount = active === 0 && normalizedQuery === '' ? '21 Images' : `${tiles.length} ${tiles.length === 1 ? 'Image' : 'Images'}`;
   return (
     <View style={styles.galleryRoot} accessibilityRole={'dialog' as any} accessibilityViewIsModal={true}>
       <StatusBar />
@@ -942,10 +975,20 @@ function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: 
           <BackArrow size={26} color={colors.ink} />
         </TouchableOpacity>
         <View style={styles.gallerySearchBox}>
-          <Text style={styles.gallerySearchPlaceholder}>Search cover images…</Text>
+          {query === '' ? <Text style={styles.gallerySearchPlaceholder} pointerEvents="none">Search cover images…</Text> : null}
+          <TextInput
+            accessibilityLabel="Search cover images…"
+            value={query}
+            onChangeText={setQuery}
+            onSubmitEditing={() => { if (!loading && tiles.length > 0) onPick(tiles[0].cover); }}
+            returnKeyType="search"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[styles.gallerySearchPlaceholder, styles.gallerySearchInput]}
+          />
         </View>
       </View>
-      <View style={styles.galleryCats}>
+      <View style={styles.galleryCats} accessibilityRole="tablist">
         {galleryCats.map((c, i) => (
           <TouchableOpacity
             key={c.id}
@@ -954,6 +997,16 @@ function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: 
             activeOpacity={0.7}
             accessibilityRole={'tab' as any}
             accessibilityState={{ selected: i === active }}
+            aria-selected={i === active}
+            {...(Platform.OS === 'web' ? { tabIndex: i === active ? 0 : -1, onKeyDownCapture: (event: React.KeyboardEvent<HTMLElement>) => {
+              const next = event.key === 'ArrowRight' ? (i + 1) % galleryCats.length
+                : event.key === 'ArrowLeft' ? (i + galleryCats.length - 1) % galleryCats.length
+                : event.key === 'Home' ? 0 : event.key === 'End' ? galleryCats.length - 1 : null;
+              if (next === null) return;
+              event.preventDefault();
+              selectCat(next);
+              event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+            } } as object : {})}
           >
             {React.cloneElement(c.icon, { color: i === active ? '#151516' : '#8E8E93' })}
             <Text style={[styles.galleryCatLabel, { letterSpacing: (c as any).track }, i === active && styles.galleryCatActive]}>{c.label}</Text>
@@ -963,7 +1016,7 @@ function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: 
       </View>
       <View style={styles.galleryScrollbar} {...({ tabIndex: 0 } as any)} />
       <ScrollView style={styles.galleryScroll} contentContainerStyle={{ paddingHorizontal: 16 }} showsVerticalScrollIndicator={false}>
-        {loading ? <GallerySkeleton /> : (
+        {loading ? <GallerySkeleton tileSize={tileSize} /> : (
         <>
         <View style={styles.galleryHero}>
           <Text style={styles.galleryHeroTitle}>{heroTitle}</Text>
@@ -971,10 +1024,10 @@ function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: 
           <Image source={require('../assets/covers/card-halloween.jpg')} style={styles.galleryHeroCardA as any} />
           <Image source={require('../assets/covers/card-birthday.jpg')} style={styles.galleryHeroCardB as any} />
         </View>
-        <View style={styles.galleryGrid}>
+        <View style={styles.galleryGrid} onLayout={(event) => setGridWidth(event.nativeEvent.layout.width)}>
           {tiles.map((t) => (
-            <View key={t.label} style={styles.galleryTile}>
-              <Image source={t.cover} style={styles.galleryTileImg as any} resizeMode="cover" />
+            <View key={t.label} style={[styles.galleryTile, { width: tileSize, height: tileSize }]}>
+              <Image source={t.cover} style={[styles.galleryTileImg, { height: Math.max(0, tileSize - 47.9) }] as any} resizeMode="cover" />
               <View style={styles.galleryTileLabelWrap} {...({ 'aria-hidden': true } as any)}>
                 <Text style={styles.galleryTileLabel}>{t.label}</Text>
               </View>
@@ -996,13 +1049,19 @@ function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: 
   );
 }
 
-function CreateScreen({ onBack }: { onBack: () => void }) {
-  const [approval, setApproval] = React.useState(false);
+type EventDraft = { eventName: string; location: string; description: string; approval: boolean; cover: any };
+const emptyEventDraft: EventDraft = { eventName: '', location: '', description: '', approval: false, cover: null };
+
+function CreateScreen({ onBack, draft, setDraft }: {
+  onBack: () => void;
+  draft: EventDraft;
+  setDraft: React.Dispatch<React.SetStateAction<EventDraft>>;
+}) {
+  const { eventName, location, description, approval, cover } = draft;
+  const updateDraft = (values: Partial<EventDraft>) => setDraft((previous) => ({ ...previous, ...values }));
   const [draftPrompt, setDraftPrompt] = React.useState(true);
-  const [eventName, setEventName] = React.useState('');
   const [gallery, setGallery] = React.useState(false);
-  const [cover, setCover] = React.useState<any>(null);
-  if (gallery) return <CoverGallery onBack={() => setGallery(false)} onPick={(c) => { setCover(c); setGallery(false); }} />;
+  if (gallery) return <CoverGallery onBack={() => setGallery(false)} onPick={(c) => { updateDraft({ cover: c }); setGallery(false); }} />;
   return (
     <View style={styles.createRoot}>
       <StatusBar />
@@ -1047,7 +1106,7 @@ function CreateScreen({ onBack }: { onBack: () => void }) {
           )}
           <TextInput
             value={eventName}
-            onChangeText={setEventName}
+            onChangeText={(value) => updateDraft({ eventName: value })}
             accessibilityLabel="Event Name"
             style={styles.eventNameInput}
             maxLength={140}
@@ -1079,11 +1138,25 @@ function CreateScreen({ onBack }: { onBack: () => void }) {
         </View>
         <View style={styles.rowCard}>
           <LocationPinInput size={22} />
-          <Text style={styles.rowLabelLocation}>Choose Location</Text>
+          {location === '' ? <Text style={styles.rowLabelLocation} pointerEvents="none">Choose Location</Text> : null}
+          <TextInput
+            accessibilityLabel="Choose Location"
+            value={location}
+            onChangeText={(value) => updateDraft({ location: value })}
+            style={styles.createRowInput}
+            returnKeyType="done"
+          />
         </View>
         <View style={styles.rowCardTall}>
           <DescriptionIcon size={22} />
-          <Text style={styles.rowLabelDesc}>Add Description</Text>
+          {description === '' ? <Text style={styles.rowLabelDesc} pointerEvents="none">Add Description</Text> : null}
+          <TextInput
+            accessibilityLabel="Add Description"
+            value={description}
+            onChangeText={(value) => updateDraft({ description: value })}
+            multiline
+            style={styles.createRowInput}
+          />
         </View>
 
         <View style={styles.ticketingDivider} />
@@ -1094,7 +1167,7 @@ function CreateScreen({ onBack }: { onBack: () => void }) {
             <Text style={styles.rowLabelApproval}>Require Approval</Text>
             <View style={{ flex: 1 }} />
             <TouchableOpacity
-              onPress={() => setApproval(!approval)}
+              onPress={() => setDraft((previous) => ({ ...previous, approval: !previous.approval }))}
               activeOpacity={0.8}
               style={[styles.toggle, approval && styles.toggleOn]}
               accessibilityRole="switch"
@@ -1188,13 +1261,20 @@ export default function App() {
   const [screen, setScreen] = React.useState<Screen>('promo');
   const [tab, setTab] = React.useState('home');
   const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [eventDraft, setEventDraft] = React.useState<EventDraft>(emptyEventDraft);
+  React.useEffect(() => () => {
+    const uri = eventDraft.cover?.uri;
+    if (Platform.OS === 'web' && typeof uri === 'string' && uri.startsWith('blob:')) URL.revokeObjectURL(uri);
+  }, [eventDraft.cover]);
   const openDetail = React.useCallback((id: string) => {
     setDetailId(id);
     setScreen('detail');
   }, []);
   const [fabCollapsed, setFabCollapsed] = React.useState(false);
+  const scrollOffsets = React.useRef<Record<string, number>>({});
   const lastY = React.useRef(0);
   const onScroll = (y: number) => {
+    scrollOffsets.current[tab] = y;
     const delta = y - lastY.current;
     if (y > 260 && delta > 6) setFabCollapsed(true);
     else if (delta < -6 || y < 120) setFabCollapsed(false);
@@ -1218,14 +1298,14 @@ export default function App() {
   }
   if (screen === 'notifyOptIn') return deferred(<NotifyOptInScreen onNext={() => setScreen('main')} />);
   if (screen === 'detail') return <DetailScreen eventId={detailId} onBack={() => setScreen('main')} />;
-  if (screen === 'create') return <CreateScreen onBack={() => setScreen('main')} />;
+  if (screen === 'create') return <CreateScreen onBack={() => setScreen('main')} draft={eventDraft} setDraft={setEventDraft} />;
   if (screen === 'profile') return deferred(<ProfileScreen onBack={() => setScreen('main')} avatar={<AccountAvatar size={80} />} />);
   const openProfile = () => setScreen('profile');
 
   return (
     <View style={styles.appRoot}>
-      {tab === 'home' && <HomeScreen onOpenDetail={openDetail} onScroll={onScroll} onProfile={openProfile} />}
-      {tab === 'discover' && <DiscoverScreen onOpenDetail={openDetail} onScroll={onScroll} onProfile={openProfile} />}
+      {tab === 'home' && <HomeScreen onOpenDetail={openDetail} onScroll={onScroll} onProfile={openProfile} initialOffset={scrollOffsets.current.home ?? 0} />}
+      {tab === 'discover' && <DiscoverScreen onOpenDetail={openDetail} onScroll={onScroll} onProfile={openProfile} initialOffset={scrollOffsets.current.discover ?? 0} />}
       {tab === 'notif' && <EmptyScreen title="Notifications" desc="Notifications about your events and friends will show up here." notif onProfile={openProfile} />}
       {tab === 'chat' && <EmptyScreen title="Chat" desc="Start a chat with your friends or others in your event." chat onProfile={openProfile} />}
       <TabBar active={tab} onChange={(t) => { setTab(t); setFabCollapsed(false); lastY.current = 0; }} />
@@ -1443,6 +1523,7 @@ const styles = StyleSheet.create({
   galleryBack: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   gallerySearchBox: { flex: 1, height: 56, justifyContent: 'center' },
   gallerySearchPlaceholder: { fontSize: 19, fontWeight: '500', color: '#C4C4C5' },
+  gallerySearchInput: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', padding: 0, color: colors.ink },
   galleryCats: { flexDirection: 'row', paddingLeft: 4, borderBottomWidth: 1, borderBottomColor: '#ECECEF' },
   galleryCat: { alignItems: 'center', paddingHorizontal: 12, paddingBottom: 9.6 },
   galleryCatLabel: { fontSize: 14, color: '#C4C4C5', marginTop: 21.6, fontWeight: '500' },
@@ -1508,8 +1589,9 @@ const styles = StyleSheet.create({
   timePillB: { width: 86.2, height: 48, alignItems: 'center', justifyContent: 'center', marginLeft: 6.1 },
   pillBox: { width: '100%', height: 36, borderRadius: 10, backgroundColor: '#F4F4F6', alignItems: 'center', justifyContent: 'center' },
   pillText: { fontSize: 16, fontWeight: '500', color: '#151516', width: '100%', textAlign: 'center' },
-  rowCard: { width: 361, height: 48, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, marginTop: 10.6 },
-  rowCardTall: { width: 361, height: 52, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 26, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, marginTop: 10.5 },
+  rowCard: { width: 361, maxWidth: '100%', height: 48, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 20, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, marginTop: 10.6 },
+  rowCardTall: { width: 361, maxWidth: '100%', height: 52, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 26, flexDirection: 'row', alignItems: 'center', paddingLeft: 16, marginTop: 10.5 },
+  createRowInput: { position: 'absolute', left: 44, right: 16, top: 0, bottom: 0, padding: 0, fontSize: 15.5, fontWeight: '500', color: colors.ink, textAlignVertical: 'center' },
   rowLabelLocation: { fontSize: 15.5, color: '#A1A1A2', width: 128.8, marginLeft: 6, fontWeight: '500' },
   rowLabelDesc: { fontSize: 15.5, color: '#A1A1A2', width: 122.3, marginLeft: 6, fontWeight: '500' },
   rowLabelApproval: { fontSize: 15.5, color: '#A1A1A2', width: 130.3, marginLeft: 9.5, fontWeight: '500' },
