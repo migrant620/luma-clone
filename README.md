@@ -48,8 +48,9 @@ The full token set â€” colours, type scale, spacing, radii and component notes â
 | Welcome | Tap the round gradient button to raise the sign-in sheet and reveal the event artwork behind the frosted cards. |
 | Home | Browse the date-grouped "Picked for You" feed and tap an event to open its detail page. |
 | Discover | Switch to Discover for the Popular Events list with Near Capacity / Waitlist Open badges, and browse by category. |
-| Detail | View the dark event detail with cover, host, time, action slots and location; use back to return. |
-| Create | Tap **Create Event** to open the form â€” cover well, event name, start/end timeline, location, description and the Require Approval toggle. |
+| Detail | Open an event, then try the Registration or More sheet. Escape closes the sheet and returns focus to its opener. |
+| Create | Edit the local event draft, choose a bundled cover, change the four date/time values, and toggle Require Approval. Leave and reopen the form to retain the draft. |
+| Profile | Use email onboarding to edit the session name and choose a local avatar; open the profile menu with the keyboard or pointer. |
 | Notifications / Chat | Visit the empty-state illustrations for the inbox tabs. |
 
 ### A first walkthrough
@@ -58,7 +59,8 @@ The full token set â€” colours, type scale, spacing, radii and component notes â
 2. Choose **Continue with Phone** to enter the home feed.
 3. Scroll through "Picked for You", then open **Discover** to see popular events and categories.
 4. Tap any event to open the dark detail page, then use the back arrow.
-5. Tap **Create Event**, inspect the form fields, and toggle **Require Approval**.
+5. Tap **Create Event**, edit the name and start/end values, choose a cover, and toggle **Require Approval**. Return to Home and reopen Create Event to see the retained draft.
+6. Reload, choose **Continue with Email**, and finish the local onboarding panels to try the profile name and avatar controls.
 
 Data is static and local to the page; reloading returns you to the welcome wall.
 
@@ -84,17 +86,18 @@ The static output is written to `dist/`. Serve that directory over HTTP or HTTPS
 
 ## Demo build
 
-The published demo at <https://migrant620.github.io/luma/> is built from this repository. It was last rebuilt and redeployed on 2026-11-05 (GitHub Pages commit `387b901b`).
+The published demo at <https://migrant620.github.io/luma/> is built from this repository. It was last rebuilt and redeployed on 2026-11-05 (GitHub Pages commit `d9892a83`).
 
 ## Scope and limitations
 
-- **First batch of screens.** This edition covers the welcome wall, the sign-in sheet, the home feed, Discover, the dark event detail and the create-event form. Notifications and Chat are empty states. Ticketing, guests, calendar and profile flows are not built.
-- **Static data.** Events, hosts, people and venues are fictional sample content; there is no search, filtering, maps or real host data.
-- **Artwork.** Event covers, host marks and template cards are original illustrations drawn for this prototype; the profile avatar is a plain gradient.
-- **Typeface.** The interface uses Plus Jakarta Sans under the SIL Open Font License, bundled locally in `assets/fonts/`.
-- **Not yet built.** Sign-in authentication, maps, image upload and date/time pickers are visual only; the timeline and toggles do not persist.
-- **Mobile layout on the web.** The interface is designed for a phone-width column; on wider screens it stays a centred column.
-- **Validation scope.** The first-batch screens have been checked in Chromium at 393 dp width. This does not establish complete feature coverage, Safari/Firefox compatibility, or native Android/iOS acceptance.
+- **Included screens.** Welcome and sign-in, local email onboarding, Home, Discover, dark event details, the create-event form and a local profile. Notifications and Chat are empty states.
+- **Sample content.** Events, hosts, people and venues are fictional. The cover gallery filters its bundled images locally; there is no live event search, map navigation or host service.
+- **Session state.** Event fields, date/time values, cover selection, approval toggle, gallery query/category and draft-prompt dismissal survive navigation within the page. Profile name and local avatar also remain in the session. Reloading resets these values.
+- **Browser controls.** The four date/time pills open standard browser date/time editors. Edit photo uses the browser file chooser and keeps the selected image local; nothing is uploaded.
+- **Local demonstrations.** Sign-in and onboarding do not authenticate. Registration, contact, report, share, passkey and notification controls do not contact a backend. Paid ticketing, guest management, a calendar and event publishing are outside the prototype.
+- **Artwork and type.** Covers, host marks, avatars and template cards are original prototype illustrations. The Web interface bundles Plus Jakarta Sans under the SIL Open Font License; third-party license texts remain included.
+- **Mobile layout on the web.** The interface uses a centred phone-width column on wider screens. Browser-owned pickers follow the host browser and operating system.
+- **Validation scope.** The selected Web flows have been checked in Chromium at 393 dp width. This does not establish complete feature coverage, Safari/Firefox compatibility, native Android/iOS acceptance or full visual equivalence.
 
 ## Commission a prototype
 
@@ -110,4 +113,4 @@ Product names and trademarks belong to their owners; the license covers this pro
 
 This is an independent prototype by M620, not an official Luma product and not affiliated with or endorsed by Luma. The Luma name identifies the interface being demonstrated; all event content is invented.
 
-Bundled fonts retain their own licenses: Plus Jakarta Sans under the SIL Open Font License 1.1. See the third-party notices in the build output.
+Bundled fonts retain their own licenses: Plus Jakarta Sans under the SIL Open Font License 1.1. See [third-party notices](https://migrant620.github.io/luma/third-party-notices.txt) and the license texts in `assets/fonts/`.

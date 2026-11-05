@@ -33,6 +33,13 @@ import { extractCoverBackground } from './palette';
 import { registerAppFont } from './webfont';
 import { VisibleTarget, occluder } from './visibleBox';
 
+type SessionProfile = { name: string; bio: string; avatar: string | null };
+const SessionContext = React.createContext({
+  profile: { name: accountProfile.name, bio: '', avatar: null } as SessionProfile,
+  setProfile: (() => undefined) as React.Dispatch<React.SetStateAction<SessionProfile>>,
+  pickAvatar: () => {},
+});
+
 if (Platform.OS === 'web' && typeof document !== 'undefined') {
   const fid = 'luma-font-face';
   if (!document.getElementById(fid)) {
@@ -420,9 +427,10 @@ function HomeScreen({ onOpenDetail, onScroll, onProfile, initialOffset = 0 }: { 
 }
 
 function AccountAvatar({ size, style }: { size: number; style?: any }) {
+  const { profile } = React.useContext(SessionContext);
   return (
     <Image
-      source={require('../assets/hosts/avatar-circle.png')}
+      source={profile.avatar ? { uri: profile.avatar } : require('../assets/hosts/avatar-circle.png')}
       style={[{ width: size, height: size, borderRadius: size / 2 }, style] as any}
     />
   );
@@ -817,10 +825,37 @@ function CloudIcon({ color = '#FFFFFF' }: { color?: string }) {
 type DetailSheetKind = 'register' | 'more';
 
 function DetailSheet({ kind, onClose }: { kind: DetailSheetKind; onClose: () => void }) {
+  const closeRef = React.useRef(onClose);
+  closeRef.current = onClose;
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const opener = document.activeElement;
+    const panel = document.querySelector<HTMLElement>('[role="dialog"]');
+    const controls = () => panel ? Array.from(panel.querySelectorAll<HTMLElement>('button,[tabindex="0"]')).filter(el => !el.matches(':disabled,[aria-disabled="true"]')) : [];
+    controls()[0]?.focus({ preventScroll: true });
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); }
+      if (event.key === 'Tab') {
+        const items = controls();
+        if (!items.length) return;
+        const current = items.indexOf(document.activeElement as HTMLElement);
+        if (current < 0 || (event.shiftKey && current === 0) || (!event.shiftKey && current === items.length - 1)) {
+          event.preventDefault();
+          items[event.shiftKey ? items.length - 1 : 0].focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', keyboard);
+    return () => {
+      document.removeEventListener('keydown', keyboard);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [kind]);
   return (
     <View style={styles.sheetLayer} accessibilityViewIsModal={true}>
       <TouchableOpacity style={styles.sheetScrim} accessibilityLabel="Close" activeOpacity={1} onPress={onClose} />
-      <View style={styles.sheetPanel} accessibilityRole={'dialog' as any}>
+      <View style={styles.sheetPanel} accessibilityRole={'dialog' as any} aria-modal={true}>
         <View style={styles.sheetGrabber} />
         {kind === 'register' ? (
           <>
@@ -925,15 +960,19 @@ function pickImageFromLibrary(onPicked: (uri: string) => void) {
   input.accept = 'image/*';
   input.onchange = () => {
     const file = input.files && input.files[0];
-    if (file) onPicked(URL.createObjectURL(file));
+    input.onchange = null;
+    if (!file || file.size === 0 || !file.type.startsWith('image/')) return;
+    const uri = URL.createObjectURL(file);
+    const image = document.createElement('img');
+    image.onload = () => { image.onload = null; image.onerror = null; onPicked(uri); };
+    image.onerror = () => { image.onload = null; image.onerror = null; URL.revokeObjectURL(uri); };
+    image.src = uri;
   };
   input.click();
 }
 
-function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: any) => void }) {
-  const [active, setActive] = React.useState(0);
+function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { onBack: () => void; onPick: (cover: any) => void; active: number; query: string; setActive: (value: number) => void; setQuery: (value: string) => void }) {
   const [loading, setLoading] = React.useState(false);
-  const [query, setQuery] = React.useState('');
   const [gridWidth, setGridWidth] = React.useState(361);
   const onBackRef = React.useRef(onBack);
   onBackRef.current = onBack;
@@ -1049,19 +1088,78 @@ function CoverGallery({ onBack, onPick }: { onBack: () => void; onPick: (cover: 
   );
 }
 
-type EventDraft = { eventName: string; location: string; description: string; approval: boolean; cover: any };
-const emptyEventDraft: EventDraft = { eventName: '', location: '', description: '', approval: false, cover: null };
+type DateField = 'startDate' | 'startTime' | 'endDate' | 'endTime';
+type EventDraft = { eventName: string; location: string; description: string; approval: boolean; cover: any; startDate: string; startTime: string; endDate: string; endTime: string; draftPromptDismissed: boolean; galleryCategory: number; galleryQuery: string };
+const emptyEventDraft: EventDraft = { eventName: '', location: '', description: '', approval: false, cover: null, startDate: '2026-09-20', startTime: '00:00', endDate: '2026-09-20', endTime: '01:00', draftPromptDismissed: false, galleryCategory: 0, galleryQuery: '' };
+
+const dateText = (value: string) => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z'));
+const timeText = (value: string) => { const [h, m] = value.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+
+function openDateField(field: DateField, value: string, onChange: (value: string) => void, min?: string): () => void {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return () => {};
+  const opener = document.activeElement;
+  const input = document.createElement('input');
+  input.type = field.endsWith('Date') ? 'date' : 'time';
+  input.name = field;
+  input.value = value;
+  input.tabIndex = -1;
+  input.setAttribute('aria-label', { startDate: 'Start date', startTime: 'Start time', endDate: 'End date', endTime: 'End time' }[field]);
+  input.style.cssText = 'position:fixed;left:0;top:0;opacity:0;width:1px;height:1px;pointer-events:none';
+  if (min) input.min = min;
+  let closed = false;
+  const close = (restore = true) => {
+    if (closed) return;
+    closed = true;
+    input.onchange = null;
+    input.onblur = null;
+    input.remove();
+    document.removeEventListener('keydown', escape);
+    if (restore && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+  input.onchange = () => {
+    const value = input.value;
+    const valid = field.endsWith('Date') ? /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T00:00:00Z')) : /^\d{2}:\d{2}$/.test(value);
+    if (!closed && valid && input.checkValidity()) { onChange(value); close(); }
+  };
+  input.onblur = () => close(false);
+  input.addEventListener('cancel', () => close());
+  document.addEventListener('keydown', escape);
+  document.body.append(input);
+  input.focus({ preventScroll: true });
+  try { if (input.showPicker) input.showPicker(); else input.click(); } catch { close(); }
+  return () => close();
+}
 
 function CreateScreen({ onBack, draft, setDraft }: {
   onBack: () => void;
   draft: EventDraft;
   setDraft: React.Dispatch<React.SetStateAction<EventDraft>>;
 }) {
+  const { profile } = React.useContext(SessionContext);
   const { eventName, location, description, approval, cover } = draft;
   const updateDraft = (values: Partial<EventDraft>) => setDraft((previous) => ({ ...previous, ...values }));
-  const [draftPrompt, setDraftPrompt] = React.useState(true);
+  const draftPrompt = !draft.draftPromptDismissed;
+  const pendingPicker = React.useRef<(() => void) | null>(null);
+  React.useEffect(() => () => pendingPicker.current?.(), []);
+  const editDate = (field: DateField) => {
+    pendingPicker.current?.();
+    const minimum = field === 'endDate' ? draft.startDate : field === 'endTime' && draft.endDate === draft.startDate ? draft.startTime : undefined;
+    pendingPicker.current = openDateField(field, draft[field], (value) => setDraft(previous => {
+      const next = { ...previous, [field]: value };
+      const start = Date.parse(next.startDate + 'T' + next.startTime + ':00Z');
+      const end = Date.parse(next.endDate + 'T' + next.endTime + ':00Z');
+      if (end < start) {
+        const duration = field.startsWith('start') ? Math.max(0, Date.parse(previous.endDate + 'T' + previous.endTime + ':00Z') - Date.parse(previous.startDate + 'T' + previous.startTime + ':00Z')) : 0;
+        const adjusted = new Date(start + duration).toISOString();
+        next.endDate = adjusted.slice(0, 10);
+        next.endTime = adjusted.slice(11, 16);
+      }
+      return next;
+    }), minimum);
+  };
   const [gallery, setGallery] = React.useState(false);
-  if (gallery) return <CoverGallery onBack={() => setGallery(false)} onPick={(c) => { updateDraft({ cover: c }); setGallery(false); }} />;
+  if (gallery) return <CoverGallery onBack={() => setGallery(false)} onPick={(c) => { updateDraft({ cover: c }); setGallery(false); }} active={draft.galleryCategory} query={draft.galleryQuery} setActive={(galleryCategory) => updateDraft({ galleryCategory })} setQuery={(galleryQuery) => updateDraft({ galleryQuery })} />;
   return (
     <View style={styles.createRoot}>
       <StatusBar />
@@ -1073,7 +1171,7 @@ function CreateScreen({ onBack, draft, setDraft }: {
         <View style={{ flex: 1 }} />
         <View style={styles.createAvatarGroup} accessibilityRole="button">
           <AccountAvatar size={28} style={{ pointerEvents: 'none' }} />
-          <View style={styles.createAvatarTarget} accessibilityRole="button" accessibilityLabel={accountProfile.name} />
+          <View style={styles.createAvatarTarget} accessibilityRole="button" accessibilityLabel={profile.name} />
           <View style={styles.createAvatarChevron}><ChevronDown size={19.2} color="#BEBEBF" /></View>
         </View>
       </View>
@@ -1083,7 +1181,7 @@ function CreateScreen({ onBack, draft, setDraft }: {
           <View style={styles.restorePillFill} pointerEvents="none" />
           <View style={styles.restoreClock}><HistoryIcon size={18} color={colors.inkMuted} /></View>
           <Text style={styles.restoreText} numberOfLines={1}>Restore draft?</Text>
-          <TouchableOpacity accessibilityRole="button" style={styles.restoreClose} activeOpacity={0.7} onPress={() => setDraftPrompt(false)}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dismiss draft prompt" style={styles.restoreClose} activeOpacity={0.7} onPress={() => updateDraft({ draftPromptDismissed: true })}>
             <View style={styles.restoreCloseGlyph}><ClearCircleIcon size={15} /></View>
           </TouchableOpacity>
         </View>
@@ -1123,8 +1221,8 @@ function CreateScreen({ onBack, draft, setDraft }: {
             </View>
             <Text style={styles.timeLabelStart}>Start</Text>
             <View style={{ flex: 1 }} />
-            <TouchableOpacity accessibilityRole="button" style={styles.datePill} activeOpacity={0.8}><View style={styles.pillBox}><Text style={styles.pillText}>Sun, Sep 20</Text></View></TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.timePillA} activeOpacity={0.8}><View style={styles.pillBox}><Text style={styles.pillText}>12:00 AM</Text></View></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={styles.datePill} activeOpacity={0.8} onPress={() => editDate('startDate')}><View style={styles.pillBox}><Text style={styles.pillText}>{dateText(draft.startDate)}</Text></View></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={styles.timePillA} activeOpacity={0.8} onPress={() => editDate('startTime')}><View style={styles.pillBox}><Text style={styles.pillText}>{timeText(draft.startTime)}</Text></View></TouchableOpacity>
           </View>
           <View style={styles.timeLineRow}>
             <View style={styles.timelineCol}>
@@ -1132,8 +1230,8 @@ function CreateScreen({ onBack, draft, setDraft }: {
             </View>
             <Text style={styles.timeLabelEnd}>End</Text>
             <View style={{ flex: 1 }} />
-            <TouchableOpacity accessibilityRole="button" style={styles.datePillEnd} activeOpacity={0.8}><View style={styles.pillBox}><Text style={styles.pillText}>Sun, Sep 20</Text></View></TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.timePillB} activeOpacity={0.8}><View style={styles.pillBox}><Text style={styles.pillText}>1:00 AM</Text></View></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={styles.datePillEnd} activeOpacity={0.8} onPress={() => editDate('endDate')}><View style={styles.pillBox}><Text style={styles.pillText}>{dateText(draft.endDate)}</Text></View></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={styles.timePillB} activeOpacity={0.8} onPress={() => editDate('endTime')}><View style={styles.pillBox}><Text style={styles.pillText}>{timeText(draft.endTime)}</Text></View></TouchableOpacity>
           </View>
         </View>
         <View style={styles.rowCard}>
@@ -1257,7 +1355,8 @@ function TabBar({ active, onChange }: { active: string; onChange: (t: string) =>
 
 type Screen = 'promo' | 'login' | 'email' | 'linkPhone' | 'passkey' | 'profileSetup' | 'notifyOptIn' | 'main' | 'detail' | 'create' | 'profile';
 
-export default function App() {
+function AppContent() {
+  const { profile, setProfile, pickAvatar } = React.useContext(SessionContext);
   const [screen, setScreen] = React.useState<Screen>('promo');
   const [tab, setTab] = React.useState('home');
   const [detailId, setDetailId] = React.useState<string | null>(null);
@@ -1294,12 +1393,12 @@ export default function App() {
   if (screen === 'linkPhone') return deferred(<LinkPhoneScreen onNext={() => setScreen('passkey')} />);
   if (screen === 'passkey') return deferred(<PasskeyPromptScreen onNext={() => setScreen('profileSetup')} />);
   if (screen === 'profileSetup') {
-    return deferred(<ProfileSetupScreen name={accountProfile.name} avatar={<AccountAvatar size={80} />} onNext={() => setScreen('notifyOptIn')} />);
+    return deferred(<ProfileSetupScreen name={profile.name} avatar={<AccountAvatar size={80} />} onEditPhoto={pickAvatar} onNext={(values) => { setProfile(previous => ({ ...previous, ...values })); setScreen('notifyOptIn'); }} />);
   }
   if (screen === 'notifyOptIn') return deferred(<NotifyOptInScreen onNext={() => setScreen('main')} />);
   if (screen === 'detail') return <DetailScreen eventId={detailId} onBack={() => setScreen('main')} />;
   if (screen === 'create') return <CreateScreen onBack={() => setScreen('main')} draft={eventDraft} setDraft={setEventDraft} />;
-  if (screen === 'profile') return deferred(<ProfileScreen onBack={() => setScreen('main')} avatar={<AccountAvatar size={80} />} />);
+  if (screen === 'profile') return deferred(<ProfileScreen name={profile.name} onBack={() => setScreen('main')} avatar={<AccountAvatar size={80} />} />);
   const openProfile = () => setScreen('profile');
 
   return (
@@ -1319,6 +1418,20 @@ export default function App() {
       )}
     </View>
   );
+}
+
+export default function App() {
+  const [profile, setProfile] = React.useState<SessionProfile>({ name: accountProfile.name, bio: '', avatar: null });
+  const photoRequest = React.useRef(0);
+  React.useEffect(() => () => { if (profile.avatar?.startsWith('blob:')) URL.revokeObjectURL(profile.avatar); }, [profile.avatar]);
+  const pickAvatar = () => {
+    const request = ++photoRequest.current;
+    pickImageFromLibrary(uri => {
+      if (request !== photoRequest.current) { URL.revokeObjectURL(uri); return; }
+      setProfile(previous => ({ ...previous, avatar: uri }));
+    });
+  };
+  return <SessionContext.Provider value={{ profile, setProfile, pickAvatar }}><AppContent /></SessionContext.Provider>;
 }
 
 const styles = StyleSheet.create({

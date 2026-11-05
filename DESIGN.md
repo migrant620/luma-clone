@@ -73,47 +73,45 @@ rounded:
 
 ## Overview
 
-Designed for a 393 dp wide phone frame, English, light theme, default font scale. This document covers the first release batch only — the welcome wall, the sign-in sheet, the home feed ("Picked for You"), Discover (popular events and categories), the dark event detail page and the create-event form. Notifications and Chat are empty states. It is not a complete system for every Luma screen.
+A mobile-width, English-language Web prototype with a light welcome wall, sign-in and onboarding panels, Home and Discover feeds, dark event details, a create-event draft and a local profile. Notifications and Chat show empty states. Event content is a fixed fictional sample set.
 
 ## Colors
 
-The home and discover surfaces are white; the create canvas is a light grey `#F5F6F8`; the tab bar is `#F4F5F6`. Text is `ink`, with `inkStrong`, `muted` and `placeholder` carrying hierarchy. The welcome wall lays a horizontal pastel gradient (pink `#FFE0E8` → peach → yellow `#FEECD7` → mint `#E3F0EA` → sky `#CEF0F5`) across the top third, fading to white. The brand gradient (magenta `#DA60BF` → pink `#F65A90` → orange `#F3AB5A`) is reserved for the welcome hero, the round get-started button and the sparkle; ordinary chrome stays neutral. The detail page is a deep indigo `#0A0922` gradient. Status badges use amber (`#D97706` on `#FEF3C7`) for Near Capacity and blue (`#2563EB` on `#EFF6FF`) for Waitlist Open.
+Home, Discover and profile use white surfaces with dark text and muted grey metadata. The welcome wall blends pastel pink, peach, yellow, mint and blue into white. Magenta, pink and orange gradients accent the welcome action and wordmark. Event details use a dark indigo background with white text and translucent controls. The create form places white cards on a light grey canvas. Capacity and waitlist badges use amber and blue accents.
 
 ## Typography
 
-Every label uses Plus Jakarta Sans, a rounded geometric face. Screen titles are large and extra-bold (34 / 26), event titles are bold 20 with a 27 dp line, body copy is regular 16, metadata is regular 14, and the welcome primary button is a tall 26 medium. Hierarchy comes from weight and the greyscale ramp rather than colour.
+The Web interface bundles Plus Jakarta Sans with a variable weight range of 200–800 and a system-font fallback. Titles, section headings and body copy use different sizes and weights; metadata uses smaller, muted text. The profile name uses a 24 dp, semibold style. Font license texts are included with the source.
 
 ## Layout
 
-Everything is laid out on a 393 dp frame with 16 dp side margins. The welcome wall centers the wordmark and tagline around 45% height with a scattered collage of frosted-glass cards. The feed places a 44 dp avatar / wordmark / settings header, then section headers ("Your Events", "Picked for You"), a date divider, and rows of 73 dp square covers with a host marker, title and clock/pin metadata. Discover swaps the wordmark for a title plus map and search icons. The floating Create Event pill sits above the tab bar on the right; content scrolls beneath it.
+The interface uses a 393 dp phone-width layout inside a centred column. Home groups event rows by date, with square covers, host marks, titles, times and locations. Discover contains popular-event rows and category chips. Detail pages stack a cover, title, host, schedule, actions and location. The Create Event action sits above the bottom navigation.
 
 ## Elevation & Depth
 
-The welcome cards are translucent white with a 1 dp white border and a blur over real artwork. The sign-in sheet rises with a 36 dp rounded top, covering the lower page. White cards and fields on the create page are flat, separated by background colour rather than borders. The floating Create Event pill carries a soft shadow. The detail page uses flat translucent circular controls over the cover.
+Translucent cards and a pastel backdrop give the welcome wall depth. The sign-in panel has a rounded top edge. Create-event cards are flat white against grey; the floating create action has a soft shadow. Detail controls sit on translucent circular surfaces over the artwork.
 
 ## Shapes
 
-Covers and cards use 14–16 dp radii; form fields and the create FAB are heavily rounded (24–26 dp); the sign-in sheet uses 36 dp at the top and the primary sign-in button 18 dp; the detail cover card uses 24 dp. The tab bar's active state is a soft `#E3E4E6` pill behind the icon only, with the label below it.
+Rounded covers and cards contrast with pill-shaped fields and date/time controls. The bottom navigation marks its active icon with a grey pill. Profile avatars are circular, and action sheets use rounded upper corners.
 
-## Components
+## Components and Interactions
 
-The home feed groups events by date with a bold date, a grey slash and a grey weekday; each row holds a square cover, a host marker (a small square monogram or an overlapping avatar stack), a two-line title and clock / pin metadata, with optional status badges. Discover adds a "Popular Events" list with the same row grammar and a horizontally scrolling "Browse by Category" chip row of tinted line icons. The detail page shows a rounded cover card with a "Featured in San Francisco" bar, the event title, a host row with chevron, the time, four translucent action slots, and a Location section. The create form stacks a cover upload well with a circular black add button, an Event Name field, a start/end timeline (filled dot, dotted connector, hollow dot, horizontal divider) with date/time pills, location and description fields, a Ticketing heading and a Require Approval toggle.
+The welcome panel offers a direct sample-entry path and an email onboarding sequence. Email and phone fields have local validation; optional onboarding panels can be skipped. Saving the profile applies the trimmed name to the session profile and avatar labels. Edit photo opens the browser file chooser, decodes a local image and uses it across the header, profile and create form. Images remain local to the browser.
 
-## Do's and Don'ts
+Home and Discover open fixed sample events. Event details include registration and more-action sheets; keyboard focus enters the sheet, stays within its controls and returns to the opener when Escape closes it. The profile menu also supports keyboard focus and Escape.
 
-Use real text, local state and the bundled typeface. Never ship screenshots of the app as working UI or hotspot shells: covers are original illustrations inside real image components, icons are inline SVG, and every navigation target renders a real screen. Keep the brand gradient rare; do not tint ordinary controls with it.
+The create form holds the event name, cover, location text, description, approval toggle and start/end values in a local session draft. Its four date/time pills open standard browser date or time editors. Values are retained when leaving and reopening the form; the end cannot precede the start. Dismissing the draft prompt is retained for the session. The cover gallery filters bundled covers by query and category and retains those selections when reopened.
 
 ## Responsive Behavior
 
-Mobile-first at 393 dp. The column is centred on wider screens with a max width of 480 dp; scrollable screens (feed, discover, detail, create) keep the tab bar / nav reachable at the bottom.
+The phone column is centred on wider browser windows with a maximum width of 480 dp. Feed, Discover, detail and create content scroll within the column. Browser date/time and file-chooser interfaces follow the browser and operating system.
 
-## Iteration Guide
+## Scope and Limitations
 
-Change a value in `src/tokens.ts`, rebuild, and recheck every screen that uses it; tokens are shared across screens, so one change moves several.
-
-## Known Gaps
-
-- Only the first batch of screens is refined; Notifications and Chat are empty states and ticketing/guests/calendar/profile are not built.
-- Event data and artwork are a fixed local set; search, filters, maps, real host data and authentication are not modelled.
-- Date/time pickers and image upload are visual only; the create timeline and toggle do not persist.
-- A few small host marks and icons are close approximations; the profile avatar is a plain gradient.
+- Events, hosts, venues and artwork are fixed sample content. There is no live Luma account connection, event search service, map navigation or server data.
+- Profile values and event drafts are held in page-session state. Reloading resets them; there is no remote profile storage or event publishing.
+- Registration, contact, report, share, passkey and notification controls demonstrate local interface states and transitions. They do not submit registrations, contact hosts, create credentials or send notifications.
+- Ticketing displays a Free price row and an interactive approval toggle. Paid ticketing, guest management and a calendar are outside this prototype.
+- Browser date/time editors and local image selection provide Web functionality. They do not reproduce a native App picker or establish native Android/iOS acceptance.
+- Notifications and Chat remain empty states. Some small marks and icons are simplified, and the bundled typeface is an open-source substitute.

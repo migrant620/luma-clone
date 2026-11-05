@@ -245,16 +245,17 @@ function CameraGlyph({ size = 14, color = colors.ink }: { size?: number; color?:
 interface ProfileSetupProps {
   name: string;
   avatar: React.ReactNode;
-  onNext: () => void;
+  onNext: (values: { name: string; bio: string }) => void;
+  onEditPhoto: () => void;
 }
 
-export function ProfileSetupScreen({ name: initialName, avatar, onNext }: ProfileSetupProps) {
+export function ProfileSetupScreen({ name: initialName, avatar, onNext, onEditPhoto }: ProfileSetupProps) {
   const [name, setName] = React.useState(initialName);
   const [bio, setBio] = React.useState('');
   return (
     <View style={styles.root}>
       <SparkleBand />
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Edit photo" style={styles.setupAvatar} activeOpacity={0.85}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Edit photo" style={styles.setupAvatar} activeOpacity={0.85} onPress={onEditPhoto}>
         <View style={styles.setupAvatarClip}>{avatar}</View>
         <View style={styles.cameraBadge}><CameraGlyph /></View>
       </TouchableOpacity>
@@ -280,7 +281,7 @@ export function ProfileSetupScreen({ name: initialName, avatar, onNext }: Profil
         multiline
         maxLength={280}
       />
-      <PrimaryButton label="Save Profile" enabled={name.trim().length > 0} onPress={onNext} />
+      <PrimaryButton label="Save Profile" enabled={name.trim().length > 0} onPress={() => onNext({ name: name.trim(), bio: bio.trim() })} />
     </View>
   );
 }

@@ -26,13 +26,30 @@ function CalendarSmall({ size = 13, color = '#C4C4C5' }: { size?: number; color?
 }
 
 interface ProfileProps {
+  name?: string;
   onBack: () => void;
   avatar: React.ReactNode;
 }
 
-export function ProfileScreen({ onBack, avatar }: ProfileProps) {
+export function ProfileScreen({ onBack, avatar, name = accountProfile.name }: ProfileProps) {
   const [menuOpen, setMenuOpen] = React.useState(false);
-  const p = accountProfile;
+  const p = { ...accountProfile, name };
+  const moreRef = React.useRef<any>(null);
+  React.useEffect(() => {
+    if (!menuOpen || typeof document === 'undefined') return undefined;
+    const menu = document.querySelector<HTMLElement>('[role="menu"]');
+    menu?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape') { event.preventDefault(); setMenuOpen(false); }
+      else if (['Tab', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        menu?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      }
+    };
+    document.addEventListener('keydown', keyboard);
+    return () => { document.removeEventListener('keydown', keyboard); moreRef.current?.focus(); };
+  }, [menuOpen]);
   return (
     <View style={styles.root}>
       <View style={styles.header}>
@@ -43,6 +60,7 @@ export function ProfileScreen({ onBack, avatar }: ProfileProps) {
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="More options"
+          ref={moreRef}
           accessibilityState={{ expanded: menuOpen }}
           onPress={() => setMenuOpen((v) => !v)}
           style={styles.navBtn}
@@ -52,7 +70,7 @@ export function ProfileScreen({ onBack, avatar }: ProfileProps) {
         </TouchableOpacity>
       </View>
       <View style={styles.avatar}>{avatar}</View>
-      <Text style={styles.name} accessibilityRole="header">{p.name}</Text>
+      <Text style={styles.name} accessibilityRole="header" numberOfLines={1} ellipsizeMode="tail">{p.name}</Text>
       <View style={styles.joinedRow}>
         <CalendarSmall />
         <Text style={styles.joined}>{p.joined}</Text>
@@ -88,7 +106,7 @@ const styles = StyleSheet.create({
   header: { position: 'absolute', top: 4, left: 8, right: 12, height: 48, flexDirection: 'row', alignItems: 'center' },
   navBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   avatar: { position: 'absolute', left: 16, top: 56, width: 80, height: 80, borderRadius: 40, overflow: 'hidden' },
-  name: { position: 'absolute', left: 16, top: 150.2, fontSize: 24, lineHeight: 30, fontWeight: '600', color: colors.ink },
+  name: { position: 'absolute', left: 16, right: 16, top: 150.2, fontSize: 24, lineHeight: 30, fontWeight: '600', color: colors.ink },
   joinedRow: { position: 'absolute', left: 16.7, top: 194.6, height: 18, flexDirection: 'row', alignItems: 'center' },
   joined: { marginLeft: 6, fontSize: 15, lineHeight: 18, color: colors.inkMuted },
   countsRow: { position: 'absolute', left: 16.7, top: 226.4, height: 18, flexDirection: 'row', alignItems: 'center' },
