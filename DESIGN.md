@@ -97,11 +97,13 @@ Rounded covers and cards contrast with pill-shaped fields and date/time controls
 
 ## Components and Interactions
 
-The welcome panel offers a direct sample-entry path and an email onboarding sequence. Email and phone fields have local validation; optional onboarding panels can be skipped. Saving the profile applies the trimmed name to the session profile and avatar labels. Edit photo opens the browser file chooser, decodes a local image and uses it across the header, profile and create form. Images remain local to the browser.
+The welcome panel offers a direct sample-entry path and an email onboarding sequence. Email and phone fields have local validation; email input survives Back and reopening. Enter advances valid phone input and moves from profile Name to Bio. Optional onboarding panels can be skipped. Saving the profile applies the trimmed name to the session profile and avatar labels. Edit photo opens the browser file chooser, decodes a local image and uses it across the header, profile and create form. Images remain local to the browser.
 
-Home and Discover open fixed sample events. Event details include registration and more-action sheets; keyboard focus enters the sheet, stays within its controls and returns to the opener when Escape closes it. The profile menu also supports keyboard focus and Escape.
+Home and Discover open fixed sample events. Event details include registration and more-action sheets; keyboard focus enters the sheet, stays within its controls and returns to the opener when Escape closes it. Event details retain a separate scroll position for each sample event. The main navigation buttons support arrow keys, Home and End and expose the pressed selection. The profile menu supports ArrowDown or ArrowUp from its opener, keyboard focus and Escape.
 
-The create form holds the event name, cover, location text, description, approval toggle and start/end values in a local session draft. Its four date/time pills open standard browser date or time editors. Values are retained when leaving and reopening the form; the end cannot precede the start. Dismissing the draft prompt is retained for the session. The cover gallery filters bundled covers by query and category and retains those selections when reopened.
+The create form holds the event name, cover, location text, description, approval toggle and start/end values in a local session draft. Its four date/time pills open standard browser date or time editors. Values are retained when leaving and reopening the form; the end cannot precede the start. Dismissing the draft prompt is retained for the session. The form and cover gallery retain separate scroll positions when reopened, including returning focus from the gallery. The cover gallery filters bundled covers by query and category and retains those selections when reopened. Changing query or category resets gallery scroll. Its navigation and Escape handling preserve IME composition and Ctrl, Meta and Alt combinations.
+
+Share offers the browser share control, clipboard copy or a manual-copy browser prompt. Links contain only a registered fictional sample-event ID and open the corresponding sample detail, including after reload. Form values and profile or contact entries are excluded. Unknown IDs are not accepted.
 
 ## Responsive Behavior
 
@@ -111,7 +113,7 @@ The phone column is centred on wider browser windows with a maximum width of 480
 
 - Events, hosts, venues and artwork are fixed sample content. There is no live Luma account connection, event search service, map navigation or server data.
 - Profile values and event drafts are held in page-session state. Reloading resets them; there is no remote profile storage or event publishing.
-- Registration, contact, report, share, passkey and notification controls demonstrate local interface states and transitions. They do not submit registrations, contact hosts, create credentials or send notifications.
+- Registration, contact, report, passkey and notification controls demonstrate local interface states and transitions. They do not submit registrations, contact hosts, create credentials or send notifications.
 - Ticketing displays a Free price row and an interactive approval toggle. Paid ticketing, guest management and a calendar are outside this prototype.
-- Browser date/time editors and local image selection provide Web functionality. They do not reproduce a native App picker or establish native Android/iOS acceptance.
+- Browser date/time editors, local image selection and browser sharing provide Web functionality. They do not reproduce a native App picker or establish native Android/iOS acceptance.
 - Notifications and Chat remain empty states. Some small marks and icons are simplified, and the bundled typeface is an open-source substitute.

@@ -61,6 +61,11 @@ export function ProfileScreen({ onBack, avatar, name = accountProfile.name }: Pr
           accessibilityRole="button"
           accessibilityLabel="More options"
           ref={moreRef}
+          aria-haspopup="menu"
+          {...(typeof document !== 'undefined' ? { onKeyDownCapture: (event: React.KeyboardEvent) => {
+            if (event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.isDefaultPrevented()) return;
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setMenuOpen(true); }
+          } } as object : {})}
           accessibilityState={{ expanded: menuOpen }}
           onPress={() => setMenuOpen((v) => !v)}
           style={styles.navBtn}

@@ -99,8 +99,7 @@ function HandsetGlyph({ size = 30, color = ONB.iconInk }: { size?: number; color
   );
 }
 
-export function EmailSignInScreen({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
-  const [email, setEmail] = React.useState('');
+export function EmailSignInScreen({ onBack, onNext, email, onEmailChange }: { onBack: () => void; onNext: () => void; email: string; onEmailChange: (value: string) => void }) {
   const valid = EMAIL_RE.test(email.trim());
   return (
     <View style={styles.root}>
@@ -111,7 +110,7 @@ export function EmailSignInScreen({ onBack, onNext }: { onBack: () => void; onNe
       <TextInput
         style={[styles.field, { top: 203.4 }]}
         value={email}
-        onChangeText={setEmail}
+        onChangeText={onEmailChange}
         placeholder="jane@luma.com"
         placeholderTextColor={ONB.placeholder}
         keyboardType="email-address"
@@ -151,6 +150,8 @@ export function LinkPhoneScreen({ onNext }: { onNext: () => void }) {
         placeholderTextColor={ONB.placeholder}
         keyboardType="phone-pad"
         accessibilityLabel="Phone number"
+        returnKeyType="next"
+        onSubmitEditing={() => { if (valid) onNext(); }}
       />
       <PrimaryButton label="Next" enabled={valid} onPress={onNext} />
     </View>
@@ -252,6 +253,7 @@ interface ProfileSetupProps {
 export function ProfileSetupScreen({ name: initialName, avatar, onNext, onEditPhoto }: ProfileSetupProps) {
   const [name, setName] = React.useState(initialName);
   const [bio, setBio] = React.useState('');
+  const bioRef = React.useRef<TextInput>(null);
   return (
     <View style={styles.root}>
       <SparkleBand />
@@ -267,6 +269,8 @@ export function ProfileSetupScreen({ name: initialName, avatar, onNext, onEditPh
         value={name}
         onChangeText={setName}
         accessibilityLabel="Name"
+        returnKeyType="next"
+        onSubmitEditing={() => bioRef.current?.focus()}
         autoComplete="name"
         maxLength={60}
       />
@@ -278,6 +282,7 @@ export function ProfileSetupScreen({ name: initialName, avatar, onNext, onEditPh
         placeholder="Share a little about your background and interests."
         placeholderTextColor={ONB.hint}
         accessibilityLabel="Bio"
+        ref={bioRef}
         multiline
         maxLength={280}
       />

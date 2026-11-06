@@ -317,6 +317,52 @@ function useSavedScroll(initialOffset: number) {
   return { ref: scrollRef, onContentSizeChange: restore };
 }
 
+function useRetainedScroll(positions: Record<string, number>, key: string, onOffset?: (y: number) => void) {
+  const node = React.useRef<ScrollView | null>(null);
+  const live = React.useRef(false);
+  const element = React.useRef<{ scrollTop: number } | null>(null);
+  const target = React.useRef(positions[key] ?? 0);
+  const restoring = React.useRef(true);
+  const changed = React.useRef(onOffset);
+  changed.current = onOffset;
+  const save = React.useCallback(() => {
+    if (element.current && (!restoring.current || Math.abs(element.current.scrollTop - target.current) < 1)) positions[key] = element.current.scrollTop;
+  }, [positions, key]);
+  const ref = React.useCallback((next: ScrollView | null) => {
+    if (node.current) save();
+    live.current = !!next;
+    node.current = next;
+    const scrollable = next?.getScrollableNode?.();
+    element.current = typeof scrollable?.scrollTop === 'number' ? scrollable : null;
+    if (next) { target.current = positions[key] ?? 0; restoring.current = true; }
+  }, [positions, key, save]);
+  const restore = () => {
+    if (!restoring.current || !node.current) return;
+    node.current.scrollTo({ y: target.current, animated: false });
+    const element = node.current.getScrollableNode?.();
+    if (typeof element?.scrollTop === 'number' && Math.abs(element.scrollTop - target.current) < 1) restoring.current = false;
+  };
+  const reset = () => {
+    positions[key] = 0; target.current = 0; restoring.current = true;
+    restore();
+  };
+  const onScroll = (event: { nativeEvent: { contentOffset: { y: number } } }) => {
+    if (!live.current || !node.current) return;
+    const element = node.current.getScrollableNode?.();
+    const y = typeof element?.scrollTop === 'number' ? element.scrollTop : event.nativeEvent.contentOffset.y;
+    if (restoring.current && Math.abs(y - target.current) > 1) return;
+    restoring.current = false; positions[key] = Math.max(0, y); changed.current?.(y);
+  };
+  return { ref, onLayout: restore, onContentSizeChange: restore, onScroll, reset, save };
+}
+
+function sharedEventId(): string | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const id = params.get('event');
+  return params.getAll('event').length === 1 && id && Object.hasOwn(detailEvents, id) ? id : null;
+}
+
 function HomeScreen({ onOpenDetail, onScroll, onProfile, initialOffset = 0 }: { onOpenDetail: (id: string) => void; onScroll?: (y: number) => void; onProfile: () => void; initialOffset?: number }) {
   const savedScroll = useSavedScroll(initialOffset);
   return (
@@ -634,9 +680,31 @@ const ACTION_LABEL_TRACK = { register: -0.07, contact: -0.3, more: -0.15 };
 
 const DETAIL_TITLE_PIN_Y = 472.8;
 
-function DetailScreen({ eventId, onBack }: { eventId: string | null; onBack: () => void }) {
-  const ev = (eventId && detailEvents[eventId]) || detailEvent;
+function DetailScreen({ eventId, onBack, positions }: { eventId: string | null; onBack: () => void; positions: Record<string, number> }) {
+  const resolvedId = eventId && Object.hasOwn(detailEvents, eventId) ? eventId : 'summit';
+  const ev = detailEvents[resolvedId];
   const [pinned, setPinned] = React.useState(false);
+  const retained = useRetainedScroll(positions, 'detail:' + resolvedId, (y) => setPinned(y > DETAIL_TITLE_PIN_Y));
+  const sharing = React.useRef(false);
+  const shareLive = React.useRef(true);
+  React.useEffect(() => { shareLive.current = true; return () => { shareLive.current = false; }; }, []);
+  const share = async () => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || sharing.current || !shareLive.current) return;
+    const url = new URL(window.location.origin + window.location.pathname);
+    url.hash = new URLSearchParams({ event: resolvedId }).toString();
+    sharing.current = true;
+    try {
+      if (navigator.share) {
+        try { await navigator.share({ title: ev.title, url: url.toString() }); return; }
+        catch (error) { if ((error as { name?: string })?.name === 'AbortError' || !shareLive.current) return; }
+      }
+      if (!shareLive.current) return;
+      try {
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(url.toString()); return; }
+      } catch {}
+      if (shareLive.current) window.prompt('Share', url.toString());
+    } finally { sharing.current = false; }
+  };
   const [sheet, setSheet] = React.useState<DetailSheetKind | null>(null);
   const [bgCss, setBgCss] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -658,12 +726,12 @@ function DetailScreen({ eventId, onBack }: { eventId: string | null; onBack: () 
         {pinned && (
           <Text numberOfLines={1} style={styles.detailPinnedTitle}>{ev.title}</Text>
         )}
-        <TouchableOpacity style={styles.detailNavBtn} accessibilityLabel="Share">
+        <TouchableOpacity style={styles.detailNavBtn} accessibilityLabel="Share" onPress={share}>
           <ShareIcon size={24} color="#fff" />
         </TouchableOpacity>
       </View>
       <ScrollView style={styles.detailScroll} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}
-        onScroll={(e: any) => setPinned(e.nativeEvent.contentOffset.y > DETAIL_TITLE_PIN_Y)} scrollEventThrottle={16}>
+        ref={retained.ref} onLayout={retained.onLayout} onContentSizeChange={retained.onContentSizeChange} onScroll={retained.onScroll} scrollEventThrottle={16}>
         <View style={styles.detailCoverWrap}>
           <Image source={ev.cover} style={styles.detailCover as any} resizeMode="cover" />
           <View style={styles.detailFeatured}>
@@ -971,23 +1039,24 @@ function pickImageFromLibrary(onPicked: (uri: string) => void) {
   input.click();
 }
 
-function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { onBack: () => void; onPick: (cover: any) => void; active: number; query: string; setActive: (value: number) => void; setQuery: (value: string) => void }) {
+function CoverGallery({ onBack, onPick, active, query, setActive, setQuery, positions }: { onBack: () => void; onPick: (cover: any) => void; active: number; query: string; setActive: (value: number) => void; setQuery: (value: string) => void; positions: Record<string, number> }) {
   const [loading, setLoading] = React.useState(false);
+  const retained = useRetainedScroll(positions, 'gallery');
   const [gridWidth, setGridWidth] = React.useState(361);
   const onBackRef = React.useRef(onBack);
   onBackRef.current = onBack;
   React.useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && !event.defaultPrevented) {
         event.preventDefault();
-        onBackRef.current();
+        retained.save(); onBackRef.current();
       }
     };
-    document.addEventListener('keydown', close);
+    document.addEventListener('keydown', close, true);
     return () => {
-      document.removeEventListener('keydown', close);
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Change cover"]')?.focus());
+      document.removeEventListener('keydown', close, true);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Change cover"]')?.focus({ preventScroll: true }));
     };
   }, []);
   React.useEffect(() => {
@@ -1001,6 +1070,7 @@ function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { 
   const tileSize = Math.max(0, (gridWidth - 16) / 2);
   const selectCat = (i: number) => {
     if (i === active) return;
+    retained.reset();
     setActive(i);
     setLoading(true);
   };
@@ -1010,7 +1080,7 @@ function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { 
     <View style={styles.galleryRoot} accessibilityRole={'dialog' as any} accessibilityViewIsModal={true}>
       <StatusBar />
       <View style={styles.gallerySearchRow}>
-        <TouchableOpacity accessibilityLabel="Back" onPress={onBack} style={styles.galleryBack} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityLabel="Back" onPress={() => { retained.save(); onBack(); }} style={styles.galleryBack} activeOpacity={0.7}>
           <BackArrow size={26} color={colors.ink} />
         </TouchableOpacity>
         <View style={styles.gallerySearchBox}>
@@ -1018,7 +1088,7 @@ function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { 
           <TextInput
             accessibilityLabel="Search cover images…"
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(value) => { retained.reset(); setQuery(value); }}
             onSubmitEditing={() => { if (!loading && tiles.length > 0) onPick(tiles[0].cover); }}
             returnKeyType="search"
             autoCapitalize="none"
@@ -1038,6 +1108,7 @@ function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { 
             accessibilityState={{ selected: i === active }}
             aria-selected={i === active}
             {...(Platform.OS === 'web' ? { tabIndex: i === active ? 0 : -1, onKeyDownCapture: (event: React.KeyboardEvent<HTMLElement>) => {
+              if (event.isDefaultPrevented() || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
               const next = event.key === 'ArrowRight' ? (i + 1) % galleryCats.length
                 : event.key === 'ArrowLeft' ? (i + galleryCats.length - 1) % galleryCats.length
                 : event.key === 'Home' ? 0 : event.key === 'End' ? galleryCats.length - 1 : null;
@@ -1054,7 +1125,7 @@ function CoverGallery({ onBack, onPick, active, query, setActive, setQuery }: { 
         ))}
       </View>
       <View style={styles.galleryScrollbar} {...({ tabIndex: 0 } as any)} />
-      <ScrollView style={styles.galleryScroll} contentContainerStyle={{ paddingHorizontal: 16 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={retained.ref} onLayout={retained.onLayout} onContentSizeChange={retained.onContentSizeChange} onScroll={retained.onScroll} scrollEventThrottle={100} style={styles.galleryScroll} contentContainerStyle={{ paddingHorizontal: 16 }} showsVerticalScrollIndicator={false}>
         {loading ? <GallerySkeleton tileSize={tileSize} /> : (
         <>
         <View style={styles.galleryHero}>
@@ -1131,10 +1202,11 @@ function openDateField(field: DateField, value: string, onChange: (value: string
   return () => close();
 }
 
-function CreateScreen({ onBack, draft, setDraft }: {
+function CreateScreen({ onBack, draft, setDraft, positions }: {
   onBack: () => void;
   draft: EventDraft;
   setDraft: React.Dispatch<React.SetStateAction<EventDraft>>;
+  positions: Record<string, number>;
 }) {
   const { profile } = React.useContext(SessionContext);
   const { eventName, location, description, approval, cover } = draft;
@@ -1159,12 +1231,13 @@ function CreateScreen({ onBack, draft, setDraft }: {
     }), minimum);
   };
   const [gallery, setGallery] = React.useState(false);
-  if (gallery) return <CoverGallery onBack={() => setGallery(false)} onPick={(c) => { updateDraft({ cover: c }); setGallery(false); }} active={draft.galleryCategory} query={draft.galleryQuery} setActive={(galleryCategory) => updateDraft({ galleryCategory })} setQuery={(galleryQuery) => updateDraft({ galleryQuery })} />;
+  const retained = useRetainedScroll(positions, 'create');
+  if (gallery) return <CoverGallery positions={positions} onBack={() => setGallery(false)} onPick={(c) => { updateDraft({ cover: c }); setGallery(false); }} active={draft.galleryCategory} query={draft.galleryQuery} setActive={(galleryCategory) => updateDraft({ galleryCategory })} setQuery={(galleryQuery) => updateDraft({ galleryQuery })} />;
   return (
     <View style={styles.createRoot}>
       <StatusBar />
       <View style={styles.createHeader}>
-        <TouchableOpacity accessibilityLabel="Back" onPress={onBack} style={styles.iconBtn48} activeOpacity={0.7}>
+        <TouchableOpacity accessibilityLabel="Back" onPress={() => { retained.save(); onBack(); }} style={styles.iconBtn48} activeOpacity={0.7}>
           <BackArrow size={26} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.createTitle}>Create Event</Text>
@@ -1175,7 +1248,7 @@ function CreateScreen({ onBack, draft, setDraft }: {
           <View style={styles.createAvatarChevron}><ChevronDown size={19.2} color="#BEBEBF" /></View>
         </View>
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={retained.ref} onLayout={retained.onLayout} onContentSizeChange={retained.onContentSizeChange} onScroll={retained.onScroll} scrollEventThrottle={100} style={styles.scroll} contentContainerStyle={{ paddingBottom: 130 }} showsVerticalScrollIndicator={false}>
         {draftPrompt && (
         <View style={styles.restorePill}>
           <View style={styles.restorePillFill} pointerEvents="none" />
@@ -1190,11 +1263,11 @@ function CreateScreen({ onBack, draft, setDraft }: {
           style={styles.coverUpload}
           accessibilityRole="button"
           accessibilityLabel="Change cover"
-          onPress={() => setGallery(true)}
+          onPress={() => { retained.save(); setGallery(true); }}
           activeOpacity={0.9}
         >
           {cover && <Image source={cover} style={styles.coverChosen as any} resizeMode="cover" />}
-          <TouchableOpacity style={styles.coverUploadBtn} accessibilityRole="button" onPress={() => setGallery(true)} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.coverUploadBtn} accessibilityRole="button" onPress={() => { retained.save(); setGallery(true); }} activeOpacity={0.85}>
             <ImageAddIcon size={22} color="#222324" />
           </TouchableOpacity>
         </TouchableOpacity>
@@ -1334,14 +1407,21 @@ const tabs = [
 const pct = (v: number) => `${(v / TAB_FRAME_W) * 100}%` as `${number}%`;
 
 function TabBar({ active, onChange }: { active: string; onChange: (t: string) => void }) {
+  const nodes = React.useRef(new Map<number, HTMLElement>());
   return (
     <View style={styles.tabBar}>
       <View style={styles.tabBarFill} {...occluder} />
-      {tabs.map((t) => {
+      {tabs.map((t, index) => {
         const I = t.icon;
         const isActive = active === t.id;
         return (
-          <TouchableOpacity key={t.id} style={[styles.tabItem, { left: pct(t.x), width: pct(t.w) }]} onPress={() => onChange(t.id)} activeOpacity={0.7} accessibilityLabel={t.label}>
+          <TouchableOpacity key={t.id} style={[styles.tabItem, { left: pct(t.x), width: pct(t.w) }]} onPress={() => onChange(t.id)} activeOpacity={0.7} accessibilityLabel={t.label} accessibilityRole="button" aria-pressed={isActive}
+            {...(Platform.OS === 'web' ? { tabIndex: isActive ? 0 : -1, ref: (node: HTMLElement | null) => { if (node) nodes.current.set(index, node); else nodes.current.delete(index); }, onKeyDownCapture: (event: React.KeyboardEvent) => {
+              if (event.isDefaultPrevented() || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+              const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+              if (next < 0) return;
+              event.preventDefault(); onChange(tabs[next].id); nodes.current.get(next)?.focus({ preventScroll: true });
+            } } as object : {})}>
             <View style={[styles.tabIconWrap, isActive && styles.tabPillActive]}>
               <I size={24} color={isActive ? colors.ink : colors.inkSecondary} filled={isActive} />
             </View>
@@ -1357,9 +1437,17 @@ type Screen = 'promo' | 'login' | 'email' | 'linkPhone' | 'passkey' | 'profileSe
 
 function AppContent() {
   const { profile, setProfile, pickAvatar } = React.useContext(SessionContext);
-  const [screen, setScreen] = React.useState<Screen>('promo');
+  const [screen, setScreen] = React.useState<Screen>(() => sharedEventId() ? 'detail' : 'promo');
   const [tab, setTab] = React.useState('home');
-  const [detailId, setDetailId] = React.useState<string | null>(null);
+  const [detailId, setDetailId] = React.useState<string | null>(sharedEventId);
+  const [email, setEmail] = React.useState('');
+  const positions = React.useRef<Record<string, number>>({});
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    const route = () => { const id = sharedEventId(); if (id) { setDetailId(id); setScreen('detail'); } };
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
   const [eventDraft, setEventDraft] = React.useState<EventDraft>(emptyEventDraft);
   React.useEffect(() => () => {
     const uri = eventDraft.cover?.uri;
@@ -1389,15 +1477,15 @@ function AppContent() {
     return <PromoScreen key={screen} initialPanelOpen={screen === 'login'} onNext={() => setScreen('main')} onEmail={() => setScreen('email')} />;
   }
   const deferred = (node: React.ReactNode) => <React.Suspense fallback={<View style={styles.screenRoot} />}>{node}</React.Suspense>;
-  if (screen === 'email') return deferred(<EmailSignInScreen onBack={() => setScreen('login')} onNext={() => setScreen('linkPhone')} />);
+  if (screen === 'email') return deferred(<EmailSignInScreen email={email} onEmailChange={setEmail} onBack={() => setScreen('login')} onNext={() => setScreen('linkPhone')} />);
   if (screen === 'linkPhone') return deferred(<LinkPhoneScreen onNext={() => setScreen('passkey')} />);
   if (screen === 'passkey') return deferred(<PasskeyPromptScreen onNext={() => setScreen('profileSetup')} />);
   if (screen === 'profileSetup') {
     return deferred(<ProfileSetupScreen name={profile.name} avatar={<AccountAvatar size={80} />} onEditPhoto={pickAvatar} onNext={(values) => { setProfile(previous => ({ ...previous, ...values })); setScreen('notifyOptIn'); }} />);
   }
   if (screen === 'notifyOptIn') return deferred(<NotifyOptInScreen onNext={() => setScreen('main')} />);
-  if (screen === 'detail') return <DetailScreen eventId={detailId} onBack={() => setScreen('main')} />;
-  if (screen === 'create') return <CreateScreen onBack={() => setScreen('main')} draft={eventDraft} setDraft={setEventDraft} />;
+  if (screen === 'detail') return <DetailScreen key={detailId} positions={positions.current} eventId={detailId} onBack={() => { if (Platform.OS === 'web' && sharedEventId()) window.history.replaceState(null, '', window.location.pathname + window.location.search); setScreen('main'); }} />;
+  if (screen === 'create') return <CreateScreen positions={positions.current} onBack={() => setScreen('main')} draft={eventDraft} setDraft={setEventDraft} />;
   if (screen === 'profile') return deferred(<ProfileScreen name={profile.name} onBack={() => setScreen('main')} avatar={<AccountAvatar size={80} />} />);
   const openProfile = () => setScreen('profile');
 

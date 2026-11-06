@@ -48,8 +48,8 @@ The full token set â€” colours, type scale, spacing, radii and component notes â
 | Welcome | Tap the round gradient button to raise the sign-in sheet and reveal the event artwork behind the frosted cards. |
 | Home | Browse the date-grouped "Picked for You" feed and tap an event to open its detail page. |
 | Discover | Switch to Discover for the Popular Events list with Near Capacity / Waitlist Open badges, and browse by category. |
-| Detail | Open an event, then try the Registration or More sheet. Escape closes the sheet and returns focus to its opener. |
-| Create | Edit the local event draft, choose a bundled cover, change the four date/time values, and toggle Require Approval. Leave and reopen the form to retain the draft. |
+| Detail | Reopen events to retain their separate scroll positions. Share creates a link to the current sample event; opening it shows that event directly. Registration and More sheets support Escape and focus return. |
+| Create | Edit the local draft, choose a cover, change dates and toggle Require Approval. The form and cover gallery retain separate scroll positions when reopened. Changing gallery filters resets its scroll position. |
 | Profile | Use email onboarding to edit the session name and choose a local avatar; open the profile menu with the keyboard or pointer. |
 | Notifications / Chat | Visit the empty-state illustrations for the inbox tabs. |
 
@@ -62,11 +62,13 @@ The full token set â€” colours, type scale, spacing, radii and component notes â
 5. Tap **Create Event**, edit the name and start/end values, choose a cover, and toggle **Require Approval**. Return to Home and reopen Create Event to see the retained draft.
 6. Reload, choose **Continue with Email**, and finish the local onboarding panels to try the profile name and avatar controls.
 
-Data is static and local to the page; reloading returns you to the welcome wall.
+The main navigation supports arrow keys, Home and End. Enter advances a valid phone entry and moves from profile Name to Bio. ArrowDown or ArrowUp opens the profile menu. Gallery keys leave IME composition and Ctrl, Meta and Alt combinations intact. Email entry survives Back and reopening.
+
+Data is static and local to the page; reloading resets session values. A valid sample-event link opens its event directly.
 
 ## Run locally
 
-Use Node.js 18 or newer, with npm.
+Use Node.js 22 with npm.
 
 ```bash
 npm ci --ignore-scripts
@@ -86,18 +88,19 @@ The static output is written to `dist/`. Serve that directory over HTTP or HTTPS
 
 ## Demo build
 
-The published demo at <https://migrant620.github.io/luma/> is built from this repository. It was last rebuilt and redeployed on 2026-11-05 (GitHub Pages commit `d9892a83`).
+The published demo at <https://migrant620.github.io/luma/> is built from this repository. It was last rebuilt and redeployed on 2026-11-06 (GitHub Pages commit `5db0b750`).
 
 ## Scope and limitations
 
 - **Included screens.** Welcome and sign-in, local email onboarding, Home, Discover, dark event details, the create-event form and a local profile. Notifications and Chat are empty states.
 - **Sample content.** Events, hosts, people and venues are fictional. The cover gallery filters its bundled images locally; there is no live event search, map navigation or host service.
-- **Session state.** Event fields, date/time values, cover selection, approval toggle, gallery query/category and draft-prompt dismissal survive navigation within the page. Profile name and local avatar also remain in the session. Reloading resets these values.
+- **Session state.** Event fields, date/time values, cover selection, approval toggle, gallery query/category and draft-prompt dismissal survive navigation within the page. Profile name, local avatar, email entry and the separate detail, form and gallery scroll positions also remain in the session. Reloading resets these values.
 - **Browser controls.** The four date/time pills open standard browser date/time editors. Edit photo uses the browser file chooser and keeps the selected image local; nothing is uploaded.
-- **Local demonstrations.** Sign-in and onboarding do not authenticate. Registration, contact, report, share, passkey and notification controls do not contact a backend. Paid ticketing, guest management, a calendar and event publishing are outside the prototype.
+- **Sample event sharing.** Share uses the browser share control when available, then clipboard copy or a manual-copy browser prompt. The link contains only the registered sample-event ID; it excludes form, profile and contact entries. Sharing depends on browser capabilities and permissions.
+- **Local demonstrations.** Sign-in and onboarding do not authenticate. Registration, contact, report, passkey and notification controls do not contact a backend. Paid ticketing, guest management, a calendar and event publishing are outside the prototype.
 - **Artwork and type.** Covers, host marks, avatars and template cards are original prototype illustrations. The Web interface bundles Plus Jakarta Sans under the SIL Open Font License; third-party license texts remain included.
 - **Mobile layout on the web.** The interface uses a centred phone-width column on wider screens. Browser-owned pickers follow the host browser and operating system.
-- **Validation scope.** The selected Web flows have been checked in Chromium at 393 dp width. This does not establish complete feature coverage, Safari/Firefox compatibility, native Android/iOS acceptance or full visual equivalence.
+- **Validation scope.** The selected Web flows have been checked in Chromium at 393 dp width, with selected form and gallery flows at 320 dp. Operating-system share delivery has not been validated. This does not establish complete feature coverage, Safari/Firefox compatibility, native Android/iOS acceptance or full visual equivalence.
 
 ## Commission a prototype
 
